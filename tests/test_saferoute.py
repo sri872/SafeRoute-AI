@@ -154,3 +154,28 @@ def test_route_risk_and_selection(tmp_path):
     assert "error" not in res
     assert res["shortest"]["distance_km"] <= res["safest"]["distance_km"]
     assert res["safest"]["risk_score"] <= res["shortest"]["risk_score"] + 5.0
+
+
+def test_maps_use_openstreetmap_and_render_overlays(tmp_path):
+    from utils.visualization import build_hazard_map, build_route_map
+
+    db_file = tmp_path / "test_maps.db"
+    init_db(db_path=db_file)
+    load_demo_data(db_path=db_file)
+    hazards = get_hazard_reports(db_path=db_file)
+
+    h_map = build_hazard_map(hazards)
+    h_html = h_map.get_root().render()
+    assert "openstreetmap.org" in h_html.lower()
+    assert "cartodb" not in h_html.lower()
+    assert "Hazard Severity" in h_html
+    assert "[DEMO DATA]" in h_html
+    assert "fitBounds" in h_html
+
+    routes = plan_routes("Phagwara Bus Stand (Demo)", "Jalandhar Bus Stand (Demo)", hazards)
+    r_map = build_route_map(routes, hazards)
+    r_html = r_map.get_root().render()
+    assert "openstreetmap.org" in r_html.lower()
+    assert "cartodb" not in r_html.lower()
+    assert "Safest Route (Recommended)" in r_html
+    assert "fitBounds" in r_html

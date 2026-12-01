@@ -23,11 +23,15 @@ def build_hazard_map(
     hazards: List[Dict[str, Any]],
     center: tuple = (31.255, 75.695),
     zoom_start: int = 11,
+    fit_to_bounds: bool = True,
 ) -> folium.Map:
-    """Build a Folium map displaying hazard markers with severity legend."""
-    m = folium.Map(location=list(center), zoom_start=zoom_start, tiles="CartoDB dark_matter")
+    """Build a Folium map displaying hazard markers with OpenStreetMap tiles and severity legend."""
+    m = folium.Map(location=list(center), zoom_start=zoom_start, tiles="OpenStreetMap")
 
+    coords: List[List[float]] = []
     for h in hazards:
+        lat, lon = float(h["latitude"]), float(h["longitude"])
+        coords.append([lat, lon])
         sev = h.get("severity", "Low")
         demo_tag = " [DEMO DATA]" if h.get("is_demo", 0) else ""
         popup_html = (
@@ -40,11 +44,14 @@ def build_hazard_map(
             f"<b>Details:</b> {h.get('description', '')}"
         )
         folium.Marker(
-            location=[float(h["latitude"]), float(h["longitude"])],
+            location=[lat, lon],
             popup=folium.Popup(popup_html, max_width=280),
             tooltip=f"{h.get('hazard_type')} ({sev}) - {h.get('location_name')}",
             icon=folium.Icon(color=_folium_color(sev), icon="exclamation-triangle", prefix="fa"),
         ).add_to(m)
+
+    if fit_to_bounds and len(coords) >= 2:
+        m.fit_bounds(coords, padding=(25, 25))
 
     legend_html = """
     <div style="position: fixed; bottom: 24px; left: 24px; z-index: 9999;
@@ -65,18 +72,20 @@ def build_route_map(
     route_result: Dict[str, Any],
     hazards: List[Dict[str, Any]],
 ) -> folium.Map:
-    """Render Shortest, Fastest, and Safest routes alongside hazard markers on Folium."""
-    m = build_hazard_map(hazards, center=(31.265, 75.675), zoom_start=11)
+    """Render Shortest, Fastest, and Safest routes alongside hazard markers on OpenStreetMap."""
+    m = build_hazard_map(hazards, center=(31.265, 75.675), zoom_start=11, fit_to_bounds=False)
 
     styles = [
         ("shortest", "#EF4444", "5", "Shortest Route"),
         ("fastest", "#F59E0B", "4", "Fastest Route"),
         ("safest", "#22C55E", "7", "Safest Route (Recommended)"),
     ]
+    route_coords: List[List[float]] = []
     for key, color, weight, label in styles:
         r = route_result.get(key)
         if not r or not r.get("coords"):
             continue
+        route_coords.extend(r["coords"])
         folium.PolyLine(
             locations=r["coords"],
             color=color,
@@ -84,6 +93,9 @@ def build_route_map(
             opacity=0.85,
             tooltip=f"{label}: {r['distance_km']} km | Risk {r['risk_score']}/100",
         ).add_to(m)
+
+    if len(route_coords) >= 2:
+        m.fit_bounds(route_coords, padding=(30, 30))
 
     return m
 
